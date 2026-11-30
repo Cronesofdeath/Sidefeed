@@ -1,0 +1,10 @@
+/* Apply the feed's explicit ad markers before uBlock's cosmetic scripts run. */
+shreddit-ad-post,
+shreddit-comments-page-ad,
+shreddit-ad-post-compact,
+[aria-label^="Advertisement:" i],
+shreddit-post[is-promoted="true"],
+[data-faceplate-tracking-context*='"promoted":true'],
+[data-faceplate-tracking-context*='"promoted": true'] {
+    display: none !important;
+}

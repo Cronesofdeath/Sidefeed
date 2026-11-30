@@ -1,0 +1,58 @@
+{
+  "ublock-filters": {
+    "rawHash": "882422dc29249b3ea4324c13a171c2a366a05b84411d26519795dfc47c553ffc",
+    "trusted": true,
+    "magic": 72,
+    "env": "firefox,html_filtering,ipaddress,mobile,native_css_has,ublock,webext",
+    "responseBody": true,
+    "compiledHash": "2a8f363151d68f3c22ff678d9f4087c7886da2f977f0809852b9273ce51b3a2f"
+  },
+  "ublock-badware": {
+    "rawHash": "ef38cbb314ebe05b010bc0271c35445df7ab8f7a25e7c90cf936a32f5d78d66d",
+    "trusted": true,
+    "magic": 72,
+    "env": "firefox,html_filtering,ipaddress,mobile,native_css_has,ublock,webext",
+    "responseBody": true,
+    "compiledHash": "783eeb2bfcb72df3da82ebfb10890e163eb570d1eaab5d3b38c955c224247f5f"
+  },
+  "ublock-privacy": {
+    "rawHash": "6dc3a760824d64aa380ed0408f3950c6be7d3ab06d859b87d2bbfa92a54d4d98",
+    "trusted": true,
+    "magic": 72,
+    "env": "firefox,html_filtering,ipaddress,mobile,native_css_has,ublock,webext",
+    "responseBody": true,
+    "compiledHash": "2682bd13b0c1e52caa9c13e8a2686a1e3cb65cda62058380f816dea337914777"
+  },
+  "ublock-unbreak": {
+    "rawHash": "807d80ceb515a76cd47741a8f87d8dfa40e46ead10f93c622de65f5fcd36bbf3",
+    "trusted": true,
+    "magic": 72,
+    "env": "firefox,html_filtering,ipaddress,mobile,native_css_has,ublock,webext",
+    "responseBody": true,
+    "compiledHash": "5fb26034cec85b7140a95d8fbb4dd6b2545f95eb2c3f09363955e0f164829f8d"
+  },
+  "ublock-quick-fixes": {
+    "rawHash": "6f55b9154fa9e0a0dd14c880513b4b44942c6c07d9cb5e6a33e8ab0de4895a12",
+    "trusted": true,
+    "magic": 72,
+    "env": "firefox,html_filtering,ipaddress,mobile,native_css_has,ublock,webext",
+    "responseBody": true,
+    "compiledHash": "b7b6c9503b35310d34e8e1de39c5ef7c1b3d9b10a8ef7266ab99a61068ad72f0"
+  },
+  "easylist": {
+    "rawHash": "21235943b2b26138a4c1c042eecc80bbcb283f32a85fd68fe45b90f1ea139be7",
+    "trusted": false,
+    "magic": 72,
+    "env": "firefox,html_filtering,ipaddress,mobile,native_css_has,ublock,webext",
+    "responseBody": true,
+    "compiledHash": "2d173be8406a911dab01ff964cce31e4554d8f09858eb2e9bd3e3ba145ea6bf6"
+  },
+  "easyprivacy": {
+    "rawHash": "285ab820e1ed95f9530a19e7652b8cdd91c704af3308ac1374a2608e8c19130c",
+    "trusted": false,
+    "magic": 72,
+    "env": "firefox,html_filtering,ipaddress,mobile,native_css_has,ublock,webext",
+    "responseBody": true,
+    "compiledHash": "4b171cd8420ee8b46885366a19f36df5f97f940a3c7ec6d765044ba8307f88b4"
+  }
+}

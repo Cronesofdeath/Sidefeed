@@ -1,0 +1,57 @@
+<resources>
+    <style name="SidefeedTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#315E55</item>
+        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="SidefeedThemeNight" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="SidefeedControlsLight" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">#006B58</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSurface">#F7FAF8</item>
+        <item name="colorOnSurface">#14201E</item>
+        <item name="colorSurfaceContainerHigh">#E8F0EC</item>
+        <item name="bottomSheetDialogTheme">@style/SidefeedSheetLight</item>
+    </style>
+    <style name="SidefeedControlsDark" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#abc7ff</item>
+        <item name="colorOnPrimary">#172642</item>
+        <item name="colorSurface">#171719</item>
+        <item name="colorOnSurface">#f0f0f2</item>
+        <item name="colorSurfaceContainerHigh">#252528</item>
+        <item name="bottomSheetDialogTheme">@style/SidefeedSheetDark</item>
+    </style>
+    <style name="SidefeedControlsBlack" parent="SidefeedControlsDark">
+        <item name="colorSurface">#000000</item>
+        <item name="colorSurfaceContainerHigh">#171719</item>
+        <item name="bottomSheetDialogTheme">@style/SidefeedSheetBlack</item>
+    </style>
+    <style name="SidefeedSheetLight" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="enableEdgeToEdge">false</item>
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+        <item name="android:navigationBarColor">#F7FAF8</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="SidefeedSheetDark" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="enableEdgeToEdge">false</item>
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+        <item name="android:navigationBarColor">#171719</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="SidefeedSheetBlack" parent="SidefeedSheetDark">
+        <item name="android:navigationBarColor">#000000</item>
+    </style>
+</resources>

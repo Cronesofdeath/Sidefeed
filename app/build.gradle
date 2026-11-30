@@ -1,0 +1,76 @@
+plugins {
+    id 'com.android.application'
+}
+
+def signingDirectory = providers.environmentVariable('SIDEFEED_SIGNING_DIR').orNull
+
+android {
+    namespace = 'org.sidefeed.android'
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+    buildFeatures { resValues = true }
+
+    defaultConfig {
+        applicationId = 'org.sidefeed.android'
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 4
+        versionName = '0.3.0'
+    }
+
+    flavorDimensions += 'engine'
+    productFlavors {
+        lite {
+            dimension = 'engine'
+            applicationIdSuffix = '.lite'
+            resValue 'string', 'app_name', 'Sidefeed Lite'
+        }
+        gecko {
+            dimension = 'engine'
+            proguardFile 'gecko-rules.pro'
+            applicationIdSuffix = '.gecko'
+            versionCode = 29
+            versionName = '1.0.0'
+            resValue 'string', 'app_name', 'Sidefeed'
+            ndk.abiFilters.addAll(providers.gradleProperty('sidefeedGeckoAbi')
+                .getOrElse('arm64-v8a,armeabi-v7a,x86_64').split(',') as List)
+        }
+    }
+    signingConfigs {
+        if (signingDirectory) {
+            publicRelease {
+                storeFile = new File(signingDirectory, 'sidefeed-release.p12')
+                storeType = 'PKCS12'
+                storePassword = new File(signingDirectory, 'keystore-password.txt').getText('UTF-8').trim()
+                keyAlias = 'sidefeed'
+                keyPassword = storePassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (signingDirectory) signingConfig = signingConfigs.publicRelease
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    androidResources {
+        // Gecko extensions use underscore-prefixed _locales directories.
+        ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:!thumbs.db:!*~'
+    }
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
+}
+
+dependencies {
+    implementation 'com.google.android.material:material:1.14.0'
+    geckoImplementation 'org.mozilla.geckoview:geckoview:161.0.20261118180411'
+}
+

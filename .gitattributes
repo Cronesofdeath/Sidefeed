@@ -1,0 +1,4 @@
+# Keep vendored inputs byte-identical across Git checkouts.
+* -text
+/gradlew text eol=lf
+/gradlew.bat text eol=crlf

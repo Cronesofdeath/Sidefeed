@@ -1,0 +1,29 @@
+Sidefeed 1.0.0 — third-party notices
+
+uBlock Origin
+Copyright Raymond Hill and contributors. Sidefeed bundles a modified Firefox
+extension based on uBlock Origin 1.77.4. Its internal version is 1.77.4.10.
+Upstream release: https://github.com/gorhill/uBlock/releases/tag/1.77.4
+
+Sidefeed modifications as shipped on 2026-11-30 include a GeckoView startup
+handshake, filter readiness reporting, precompiled filter lists, a Reddit ad
+stylesheet, and initialization of tabs already open when uBlock is installed.
+Sidefeed omits Peter Lowe's list from its shipped filters and remote catalog updates.
+
+The modified extension source is in app/src/gecko/assets/ublock/ in the
+Sidefeed 1.0.0 source distribution. tools/precompile-filters.mjs regenerates
+the bundled list compilations. The upstream release is the unmodified base.
+The uBlock program headers grant GPL version 3 or later. The GPL text is in
+ublock/LICENSE.txt beside this file. Libraries, lists, fonts, and other
+third-party assets retain their respective licenses and notices.
+
+GeckoView
+Mozilla and contributors, Mozilla Public License 2.0 and component-specific
+terms. Artifact: org.mozilla.geckoview:geckoview:161.0.20261118180411.
+Source revision: https://hg.mozilla.org/releases/mozilla-release/rev/b00bde68873aedb80bea5c3ff8eba8344b50d3b4
+Mozilla license notices are bundled in Gecko's omni.ja.
+License: https://www.mozilla.org/MPL/2.0/
+
+Material Components for Android
+Version 1.14.0, Apache License 2.0.
+Source and notices: https://github.com/material-components/material-components-android

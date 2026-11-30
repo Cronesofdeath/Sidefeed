@@ -1,0 +1,7 @@
+{
+  "manifest_version": 2,
+  "name": "Sidefeed sensitive media preference",
+  "version": "1.4",
+  "browser_specific_settings": {"gecko": {"id": "photos@sidefeed.local"}},
+  "content_scripts": [{"matches": ["https://*.reddit.com/*"], "js": ["reveal.js"], "run_at": "document_idle"}]
+}

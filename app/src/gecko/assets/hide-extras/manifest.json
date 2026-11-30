@@ -1,0 +1,7 @@
+{
+  "manifest_version": 2,
+  "name": "Sidefeed Games and trending filter",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "extras@sidefeed.local" } },
+  "content_scripts": [{ "matches": ["https://*.reddit.com/*"], "css": ["filter.css"], "run_at": "document_start" }]
+}

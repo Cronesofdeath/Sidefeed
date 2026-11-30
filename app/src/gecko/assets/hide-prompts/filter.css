@@ -1,0 +1,8 @@
+[data-sidefeed-app-prompt],
+[data-sidefeed-install-action],
+[data-sidefeed-promo-layer] {
+  display: none !important;
+}
+body.rpl-scroll-lock[data-sidefeed-promo-scroll] {
+  overflow: auto !important;
+}

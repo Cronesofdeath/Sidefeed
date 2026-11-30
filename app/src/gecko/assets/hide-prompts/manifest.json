@@ -1,0 +1,12 @@
+{
+  "manifest_version": 2,
+  "name": "Sidefeed app-prompt filter",
+  "version": "1.16",
+  "browser_specific_settings": { "gecko": { "id": "prompts@sidefeed.local" } },
+  "content_scripts": [{
+    "matches": ["https://*.reddit.com/*"],
+    "css": ["filter.css"],
+    "js": ["filter.js"],
+    "run_at": "document_start"
+  }]
+}
