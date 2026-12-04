@@ -428,22 +428,15 @@ private class GeckoPage(
     private val cancelWaiting: (BrowserPage) -> Unit,
 ) : BrowserPage {
     private val geckoView = GeckoView(activity)
-    private val column = android.widget.LinearLayout(activity).apply {
-        orientation = android.widget.LinearLayout.VERTICAL
-        addView(geckoView, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
-    }
-    private var discussion: GeckoView? = null
-    private var discussionClosed: GeckoResult<Any>? = null
-    private var originalMedia: GeckoView? = null
     private var lookupSerial = 0
     val session = GeckoSession()
-    override val view: View get() = column
+    override val view: View get() = geckoView
     override var url = ""
         private set
     override var title = ""
         private set
     private var historyBack = false
-    override val canBack: Boolean get() = discussion != null || historyBack
+    override val canBack: Boolean get() = historyBack
     override var canForward = false
         private set
     override var progress = 100
@@ -465,23 +458,41 @@ private class GeckoPage(
     override var hasPaintedContent = false
         private set
     private var lastLinkMenu = 0L
+    private var appVisible = true
+    private var media: org.mozilla.geckoview.MediaSession? = null
+    private var videoPort: WebExtension.Port? = null
+    private var playback: VideoPlaybackService.Playback? = null
+    private var optInReport: ((String) -> Unit)? = null
+    private var optInRequest = 0
+    override val supportsBackgroundVideo get() = videoPort != null
+    override val keepsVideoPlaying get() = playback != null
     private val postMenuDelegate = object : WebExtension.MessageDelegate {
+        override fun onConnect(port: WebExtension.Port) {
+            val sender = port.sender
+            if (closed || port.name != "sidefeedPostActions" || !sender.isTopLevel || sender.session !== session ||
+                sender.webExtension.id != "post-actions@sidefeed.local" || webUrl(sender.url)?.let(::isReddit) != true) return
+            if (videoPort != null) stopBackgroundVideo()
+            videoPort = port
+            port.setDelegate(object : WebExtension.PortDelegate {
+                override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                    if (port === videoPort && message is org.json.JSONObject) videoEvent(message)
+                }
+                override fun onDisconnect(port: WebExtension.Port) {
+                    if (port !== videoPort) return
+                    videoPort = null
+                    stopBackgroundVideo()
+                }
+            })
+            videoCommand(if (appVisible) "foreground" else "background")
+        }
         override fun onMessage(app: String, message: Any, sender: WebExtension.MessageSender): GeckoResult<Any>? {
             if (app != "sidefeedPostActions" || sender.session !== session || !sender.isTopLevel ||
                 sender.webExtension.id != "post-actions@sidefeed.local" || message !is String) return null
             val source = webUrl(sender.url)?.let(android.net.Uri::parse) ?: return null
-            if (message == "waitForDiscussionClose") return discussionClosed
-            val tagged = message.startsWith("taggedDiscussion:")
-            val split = tagged || message.startsWith("discussion:")
-            val target = webUrl(if (split) message.substringAfter(':') else message)?.let(android.net.Uri::parse) ?: return null
+            val target = webUrl(message)?.let(android.net.Uri::parse) ?: return null
             if (!redditPostPath.matches(target.path.orEmpty()) ||
                 !isReddit(source.toString()) || source.host != target.host || source.port != target.port) return null
-            if (split) {
-                if (closed || !active || awaitingFilters || failed || discussion != null) return null
-                discussion = addPane(target.buildUpon().fragment("sidefeed-discussion").build().toString(), desktopThread = tagged)
-                discussionClosed = GeckoResult()
-                events.changed(this@GeckoPage)
-            } else showLinkMenu(target.toString())
+            showLinkMenu(target.toString())
             return GeckoResult.fromValue(true)
         }
     }
@@ -492,12 +503,103 @@ private class GeckoPage(
         session.contentDelegate = Content()
         session.promptDelegate = Prompts()
         session.permissionDelegate = Permissions()
+        session.settings.suspendMediaWhenInactive = true
+        session.mediaSessionDelegate = object : org.mozilla.geckoview.MediaSession.Delegate {
+            override fun onActivated(session: GeckoSession, mediaSession: org.mozilla.geckoview.MediaSession) {
+                media = mediaSession
+                if (!appVisible && playback == null) mediaSession.pause()
+            }
+            override fun onPlay(session: GeckoSession, mediaSession: org.mozilla.geckoview.MediaSession) {
+                if (!appVisible && playback == null) mediaSession.pause()
+            }
+            override fun onDeactivated(session: GeckoSession, mediaSession: org.mozilla.geckoview.MediaSession) {
+                if (media === mediaSession) media = null
+            }
+        }
         session.scrollDelegate = object : GeckoSession.ScrollDelegate {
             override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
                 events.scrolled(this@GeckoPage, scrollY)
             }
         }
         geckoView.setSession(session)
+    }
+
+    private fun videoCommand(command: String, request: Int? = null) {
+        videoPort?.postMessage(org.json.JSONObject().put("command", command).apply {
+            if (request != null) put("request", request)
+        })
+    }
+
+    override fun toggleBackgroundVideo(report: (String) -> Unit) {
+        if (playback != null) {
+            stopBackgroundVideo()
+            report("Background playback off")
+            return
+        }
+        if (!appVisible || videoPort == null || optInReport != null) return
+        optInReport = report
+        val request = ++optInRequest
+        videoCommand("choose", request)
+        geckoView.postDelayed({
+            if (optInRequest == request && optInReport != null) {
+                stopBackgroundVideo()
+                report("Couldn’t reach the current video")
+            }
+        }, 3000)
+    }
+
+    private fun videoEvent(message: org.json.JSONObject) {
+        when (message.optString("event")) {
+            "chosen" -> {
+                if (message.optInt("request") != optInRequest) return
+                val report = optInReport ?: return
+                optInReport = null
+                if (!message.optBoolean("playing") || !appVisible || !active) {
+                    videoCommand("release")
+                    report("Start a video before choosing background playback")
+                    return
+                }
+                val video = VideoPlaybackService.Playback(
+                    title.ifBlank { "Reddit video" }, true, message.optBoolean("muted"),
+                ) { command ->
+                    if (command == "stop") stopBackgroundVideo() else videoCommand(command)
+                }
+                playback = video
+                session.settings.suspendMediaWhenInactive = false
+                if (VideoPlaybackService.start(activity, video)) report("This video can keep playing in the background")
+                else {
+                    stopBackgroundVideo()
+                    report("Couldn’t start background playback")
+                }
+            }
+            "state" -> playback?.let { video ->
+                val playing = message.optBoolean("playing")
+                val muted = message.optBoolean("muted")
+                if (video.playing != playing || video.muted != muted) {
+                    video.playing = playing
+                    video.muted = muted
+                    VideoPlaybackService.update(video)
+                }
+            }
+            "ended" -> stopBackgroundVideo()
+        }
+    }
+
+    override fun appForeground(visible: Boolean) {
+        appVisible = visible
+        videoCommand(if (visible) "foreground" else "background")
+        if (!visible && playback == null) media?.pause()
+    }
+
+    override fun stopBackgroundVideo() {
+        if (playback == null && optInReport == null) return
+        optInReport = null
+        optInRequest++
+        playback?.let { VideoPlaybackService.stop(activity, it) }
+        playback = null
+        videoCommand(if (appVisible) "release" else "stop")
+        session.settings.suspendMediaWhenInactive = true
+        if (!appVisible) media?.pause()
     }
 
     override fun load(url: String) = restore(url, null)
@@ -534,7 +636,7 @@ private class GeckoPage(
     override fun canFindOriginal(link: String): Boolean {
         val source = android.net.Uri.parse(url)
         val target = android.net.Uri.parse(link)
-        return active && discussion == null && isReddit(url) && source.pathSegments.lastOrNull() == "search" &&
+        return active && isReddit(url) && source.pathSegments.lastOrNull() == "search" &&
             source.host == target.host && redditPostPath.matches(target.path.orEmpty())
     }
 
@@ -553,72 +655,12 @@ private class GeckoPage(
                     report(if (result.isFailure) "Lookup failed. Try again later." else "No supported original link found.")
                     return@runOnUiThread
                 }
-                geckoView.visibility = View.GONE
-                originalMedia = addPane(original)
-                discussion = addPane(android.net.Uri.parse(link).buildUpon().fragment("sidefeed-discussion").build().toString(), desktopThread = true)
-                events.changed(this)
+                if (!events.route(original, true) && events.popup(original) == null) report("Unable to open the original link.")
             }
         }.start()
     }
 
-    private fun addPane(address: String, desktopThread: Boolean = false): GeckoView {
-        val pane = GeckoView(activity)
-        val reader = GeckoSession()
-        if (desktopThread) {
-            // Tagged posts need Reddit's desktop thread; ordinary replies use the feed's mobile layout.
-            reader.settings.userAgentMode = GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
-        }
-        reader.permissionDelegate = Permissions()
-        reader.navigationDelegate = object : GeckoSession.NavigationDelegate {
-            override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
-                val target = webUrl(request.uri) ?: return GeckoResult.fromValue(AllowOrDeny.DENY)
-                if (events.route(target, request.hasUserGesture && !request.isRedirect)) {
-                    return GeckoResult.fromValue(AllowOrDeny.DENY)
-                }
-                return awaitFilteredNavigation()
-            }
-            override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
-                if (webUrl(uri) == null) return null
-                val page = events.popup(null) as? GeckoPage ?: return null
-                return GeckoResult.fromValue(page.session)
-            }
-        }
-        reader.open(runtime)
-        pane.setSession(reader)
-        val weight = if (android.net.Uri.parse(address).fragment == "sidefeed-discussion") 1.55f else 1f
-        column.addView(pane, android.widget.LinearLayout.LayoutParams(-1, 0, weight))
-        reader.loadUri(address)
-        return pane
-    }
-
-    private fun closeDiscussion() {
-        lookupSerial++
-        val pane = discussion ?: return
-        discussion = null
-        val readers = listOfNotNull(pane, originalMedia).mapNotNull { view ->
-            val reader = view.session
-            reader?.stop()
-            reader?.setActive(false)
-            column.removeView(view)
-            view.releaseSession()
-        }
-        originalMedia = null
-        geckoView.visibility = View.VISIBLE
-        if (active && !closed && session.isOpen) {
-            geckoView.requestFocus()
-            session.setActive(true)
-        }
-        discussionClosed?.complete(true)
-        discussionClosed = null
-        // Let the feed reclaim input and the full viewport before disposing of the readers.
-        Handler(Looper.getMainLooper()).post { readers.forEach { it.close() } }
-    }
-    override fun back() {
-        if (discussion == null) session.goBack() else {
-            closeDiscussion()
-            events.changed(this)
-        }
-    }
+    override fun back() = session.goBack()
     fun bindPostActions(extension: WebExtension) {
         if (!closed && session.isOpen) {
             session.webExtensionController.setMessageDelegate(extension, postMenuDelegate, "sidefeedPostActions")
@@ -649,8 +691,6 @@ private class GeckoPage(
     override fun active(visible: Boolean) {
         active = visible
         if (!visible) lookupSerial++
-        originalMedia?.session?.setActive(visible)
-        discussion?.session?.setActive(visible)
         if (session.isOpen) {
             session.setActive(visible)
             runtime.webExtensionController.setTabActive(session, visible)
@@ -669,7 +709,9 @@ private class GeckoPage(
     override fun close() {
         if (closed) return
         closed = true
-        closeDiscussion()
+        stopBackgroundVideo()
+        videoPort?.disconnect()
+        videoPort = null
         cancelWaiting(this)
         geckoView.releaseSession()
         if (session.isOpen) session.close()
@@ -710,7 +752,7 @@ private class GeckoPage(
     private inner class Progress : GeckoSession.ProgressDelegate {
         override fun onPageStart(session: GeckoSession, url: String) {
             if (awaitingFilters || webUrl(url) == null) return
-            closeDiscussion()
+            stopBackgroundVideo()
             awaitingPaint = true
             failed = false
             progress = 5
@@ -761,7 +803,6 @@ private class GeckoPage(
             } else showLinkMenu(link)
         }
         override fun onFullScreen(session: GeckoSession, fullscreen: Boolean) {
-            discussion?.visibility = if (fullscreen) View.GONE else View.VISIBLE
             if (active) activity.browserFullscreen(fullscreen, session::exitFullScreen)
         }
         override fun onCloseRequest(session: GeckoSession) = events.closePopup(this@GeckoPage)

@@ -407,11 +407,13 @@ internal class SidefeedActivity : Activity(), PageEvents {
         if (page === selected) return
         val animate = selected != null && motion()
         exitFullscreen()
+        selected?.stopBackgroundVideo()
         selected?.active(false)
         frame.removeAllViews()
         selected = page
         (page.view.parent as? ViewGroup)?.removeView(page.view)
         frame.addView(page.view, FrameLayout.LayoutParams(MATCH, MATCH))
+        page.appForeground(foreground)
         page.active(foreground && controlScreens == 0)
         previousScroll = 0
         chromeHidden = false
@@ -500,7 +502,7 @@ internal class SidefeedActivity : Activity(), PageEvents {
             *if (page.canFindOriginal(url)) arrayOf(listAction("Find original media", R.drawable.sf_search) {
                 leave(dialog) {
                     MaterialAlertDialogBuilder(themed()).setTitle("Find original media?")
-                        .setMessage("Send this Reddit post ID to Arctic Shift to look up its original link? Sidefeed will open supported Imgur or Streamable links alongside the Reddit comments.")
+                        .setMessage("Send this Reddit post ID to Arctic Shift to look up and open its original Imgur or Streamable link?")
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Look up") { _, _ -> page.findOriginal(url, ::toast) }.show()
                 }
@@ -587,6 +589,12 @@ internal class SidefeedActivity : Activity(), PageEvents {
         body.addView(context)
         gap(body, 10)
         val navigation = mutableListOf<View>()
+        if (page.supportsBackgroundVideo) {
+            val label = if (page.keepsVideoPlaying) "Turn off background playback" else "Keep video playing in background"
+            navigation += listAction(label, android.R.drawable.ic_media_play) {
+                leave(dialog) { page.toggleBackgroundVideo(::toast) }
+            }
+        }
         if (page.canForward) {
             navigation += listAction("Forward", R.drawable.sf_forward) { leave(dialog, page::forward) }
         }
@@ -1235,12 +1243,14 @@ internal class SidefeedActivity : Activity(), PageEvents {
         if (prefs.getBoolean("resume", false)) {
             webUrl(selected?.url)?.let { prefs.edit().putString("last", it).apply() }
         }
+        selected?.appForeground(false)
         selected?.active(false)
     }
 
     override fun onResume() {
         super.onResume()
         foreground = true
+        selected?.appForeground(true)
         selected?.active(controlScreens == 0)
     }
 

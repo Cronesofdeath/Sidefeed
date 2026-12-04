@@ -51,6 +51,11 @@ internal interface BrowserPage {
     fun savedState(): String? = null
     fun restore(url: String, state: String?) = load(url)
     fun active(visible: Boolean)
+    fun appForeground(visible: Boolean) = Unit
+    val supportsBackgroundVideo: Boolean get() = false
+    val keepsVideoPlaying: Boolean get() = false
+    fun toggleBackgroundVideo(report: (String) -> Unit) = Unit
+    fun stopBackgroundVideo() = Unit
     fun configure(options: BrowserOptions)
     fun useDesktop(enabled: Boolean)
     fun close()

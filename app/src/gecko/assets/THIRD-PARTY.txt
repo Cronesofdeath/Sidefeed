@@ -1,4 +1,4 @@
-Sidefeed 1.0.0 — third-party notices
+Sidefeed 1.1.0 — third-party notices
 
 uBlock Origin
 Copyright Raymond Hill and contributors. Sidefeed bundles a modified Firefox
@@ -11,7 +11,7 @@ stylesheet, and initialization of tabs already open when uBlock is installed.
 Sidefeed omits Peter Lowe's list from its shipped filters and remote catalog updates.
 
 The modified extension source is in app/src/gecko/assets/ublock/ in the
-Sidefeed 1.0.0 source distribution. tools/precompile-filters.mjs regenerates
+Sidefeed source distribution. tools/precompile-filters.mjs regenerates
 the bundled list compilations. The upstream release is the unmodified base.
 The uBlock program headers grant GPL version 3 or later. The GPL text is in
 ublock/LICENSE.txt beside this file. Libraries, lists, fonts, and other
