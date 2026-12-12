@@ -1,12 +1,13 @@
 {
   "manifest_version": 2,
   "name": "Sidefeed Reddit link actions",
-  "version": "1.35",
+  "version": "1.41",
   "browser_specific_settings": {"gecko": {"id": "post-actions@sidefeed.local"}},
   "permissions": ["geckoViewAddons", "nativeMessaging", "nativeMessagingFromContent"],
   "content_scripts": [{
     "matches": ["https://reddit.com/*", "https://*.reddit.com/*"],
-    "js": ["post-actions.js", "pull-refresh.js", "feed-loading.js", "inline-fullscreen.js", "photo-viewer.js", "video-playback.js"],
+    "css": ["navigation.css"],
+    "js": ["toolbar.js", "chat.js", "post-actions.js", "pull-refresh.js", "feed-loading.js", "inline-fullscreen.js", "photo-viewer.js", "video-playback.js"],
     "run_at": "document_start"
   }]
 }

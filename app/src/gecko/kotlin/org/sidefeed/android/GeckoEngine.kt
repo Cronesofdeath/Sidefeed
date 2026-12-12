@@ -38,15 +38,9 @@ private class GeckoEngine(private val activity: SidefeedActivity) : BrowserEngin
     private val blocker = BundledExtension(runtime, "ublock/", "uBlock0@raymondhill.net", ::extensionsChanged)
     private val prompts = BundledExtension(runtime, "hide-prompts/", "prompts@sidefeed.local", ::extensionsChanged)
     private val extras = BundledExtension(runtime, "hide-extras/", "extras@sidefeed.local", ::extensionsChanged)
-    private var refreshPhotoPages = false
-    private val reveal = BundledExtension(runtime, "reveal-photos/", "photos@sidefeed.local", ::photoSettingChanged)
-    private fun photoSettingChanged() {
-        if (refreshPhotoPages && reveal.ready && reveal.status != "unavailable") {
-            refreshPhotoPages = false
-            pages.keys.toList().filter { it.session.isOpen && isReddit(it.url) }.forEach { it.reload() }
-        }
-        extensionsChanged()
-    }
+    private val reveal = BundledExtension(runtime, "reveal-photos/", "photos@sidefeed.local", ::extensionsChanged)
+    private var configuring = false
+    private var filtersChanged = false
     private var settings: BrowserOptions? = null
     private var defaultBlockerAction: WebExtension.Action? = null
     private val blockerActions = java.util.WeakHashMap<GeckoSession, WebExtension.Action>()
@@ -153,26 +147,35 @@ private class GeckoEngine(private val activity: SidefeedActivity) : BrowserEngin
         get() = if (waiting.isNotEmpty()) "Preparing filters…" else null
 
     override fun configure(options: BrowserOptions) {
-        if (settings?.let { it.revealNsfw != options.revealNsfw } == true) refreshPhotoPages = true
+        configuring = true
+        settings?.let { old ->
+            if (old.hideAds != options.hideAds || old.hidePrompts != options.hidePrompts ||
+                old.hideExtras != options.hideExtras || old.revealNsfw != options.revealNsfw) filtersChanged = true
+        }
         settings = options
-        if (options.revealNsfw || refreshPhotoPages || reveal.extension != null) reveal.configure(options.revealNsfw)
+        reveal.configure(options.revealNsfw)
         runtime.settings.setFontSizeFactor(options.textSize / 100f)
         if (options.blockerInstalled) blocker.configure(options.hideAds)
         prompts.configure(options.hidePrompts)
         extras.configure(options.hideExtras)
         if (!postActionsRequested) startPostActions()
+        configuring = false
         extensionsChanged()
     }
 
     private fun extensionsChanged() {
-        if (installingBlocker) return
+        if (installingBlocker || configuring) return
         val options = settings ?: return
         val required = listOf(blocker to options.hideAds, prompts to options.hidePrompts, extras to options.hideExtras, reveal to options.revealNsfw)
         if (required.any { (extension, enabled) -> enabled && extension.status == "unavailable" }) {
             finishWaiting("A filter couldn’t start")
-        } else if ((!options.blockerInstalled || blocker.ready) && prompts.ready && (!options.revealNsfw || reveal.ready) && (!options.hideExtras || extras.ready) &&
+        } else if ((!options.blockerInstalled || blocker.ready) && prompts.ready && reveal.ready && extras.ready &&
             (!options.hideAds || blockerReady)) {
             if (waiting.isNotEmpty()) Log.i("SidefeedExtension", "Filters configured; allowing navigation")
+            if (filtersChanged) {
+                filtersChanged = false
+                pages.keys.toList().filter { it !in waiting }.forEach { it.refreshFilters() }
+            }
             finishWaiting(null)
         }
     }
@@ -712,6 +715,13 @@ private class GeckoPage(
         geckoView.capturePixels().accept({ result(it) }, { result(null) })
     }
     override fun savedState(): String? = pendingRestore?.second ?: latestState?.toString()
+    private var refreshOnResume = false
+
+    fun refreshFilters() {
+        if (closed || !session.isOpen || !isReddit(url)) return
+        if (active) reload() else refreshOnResume = true
+    }
+
     override fun active(visible: Boolean) {
         active = visible
         if (visible && divertedToThread) {
@@ -727,6 +737,10 @@ private class GeckoPage(
         if (session.isOpen) {
             session.setActive(visible)
             runtime.webExtensionController.setTabActive(session, visible)
+            if (visible && refreshOnResume) {
+                refreshOnResume = false
+                reload()
+            }
         }
     }
     override fun configure(options: BrowserOptions) {

@@ -1073,15 +1073,19 @@ internal class SidefeedActivity : Activity(), PageEvents {
                 toggle("Open external links in browser", "external", false),
                 toggle("Confirm before exiting", "confirm_exit", false),
             ))
-            section(content, "Privacy & filters")
+            section(content, "Content filters")
             content.addView(settingGroup(
-                *if (options().blockerInstalled) arrayOf(toggle("Hide ads", "ads", true)) else emptyArray(),
-                toggle("Hide app prompts", "prompts", true),
+                *if (options().blockerInstalled) arrayOf(toggle("Block ads with uBlock Origin", "ads", true)) else emptyArray(),
+                toggle("Hide Reddit app prompts", "prompts", true),
                 *if (packageName.endsWith(".gecko")) arrayOf(toggle("Show NSFW media", "reveal_nsfw", false)) else emptyArray(),
-                toggle("Hide games and trends", "extras", false),
+                toggle("Hide games and trending cards", "extras", false),
             ))
+            content.addView(label("Reddit pages refresh when you leave settings after changing a filter. Other tabs refresh when opened.", 13).apply {
+                setTextColor(muted)
+                setPadding(dp(14), dp(10), dp(14), dp(4))
+            })
             if (engine.hasBlockerControls) {
-                gap(content, 12)
+                gap(content, 16)
                 val install = !options().blockerInstalled
                 val title = if (install) "Install uBlock Origin" else "Remove uBlock Origin"
                 fun changeInstallation() {

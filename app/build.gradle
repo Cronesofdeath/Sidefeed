@@ -30,7 +30,7 @@ android {
             dimension = 'engine'
             proguardFile 'gecko-rules.pro'
             applicationIdSuffix = '.gecko'
-            versionCode = 33
+            versionCode = 35
             versionName = '1.2.1'
             resValue 'string', 'app_name', 'Sidefeed'
             ndk.abiFilters.addAll(providers.gradleProperty('sidefeedGeckoAbi')

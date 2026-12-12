@@ -37,7 +37,8 @@ Requires **Android 8.0 or later**. Choose **ARM64** for most current phones or *
 - **Full Reddit threads.** Tapping a video post’s title or comment count opens the regular thread with the post and replies together.
 - **Fullscreen photos.** Tap a photo to open it, pinch to zoom, and drag to pan. The viewer tries a higher-resolution source when available.
 - **Background video.** Playback pauses when you leave by default. Start a Reddit video and select **Page actions → Play in background** to get play/pause, mute, and stop in the notification shade for that video.
-- **Content blocking and appearance.** Manage uBlock Origin, appearance, and external-link behavior in Settings.
+- **Chat.** On phones, open Chat to see the inbox and conversation one at a time.
+- **Content filters.** Change ad blocking, app prompts, sensitive media and game cards in Settings. Reddit tabs refresh as you return to them.
 
 Sidefeed is an independent project and is unaffiliated with Reddit or uBlock Origin.
 
@@ -60,7 +61,7 @@ Release outputs are written to `app/build/outputs/apk/gecko/release/`. Without a
 | x86-64 | `x86_64` |
 | Universal | Omit the property to include all three |
 
-The application ID is `org.sidefeed.android.gecko`, version code 33, minimum Android API 26.
+The application ID is `org.sidefeed.android.gecko`, version code 35, minimum Android API 26.
 
 ### Signing
 

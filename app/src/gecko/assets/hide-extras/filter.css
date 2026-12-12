@@ -1,3 +1,3 @@
-shreddit-games, shreddit-devvit-daily-collection, shreddit-trending-carousel {
+nav a[href="/games/"], nav a[href="/games"], left-nav-communities-controller a[href^="/games/"], shreddit-games, shreddit-devvit-daily-collection, shreddit-trending-carousel {
   display: none !important;
 }
