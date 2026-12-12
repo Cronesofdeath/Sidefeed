@@ -2,6 +2,14 @@
 
 Sidefeed brings Reddit’s website to Android with its own browser engine, native tabs, and optional built-in uBlock Origin.
 
+## Why this exists
+
+I got tired of the enshittification of Reddit's official app.
+
+Ads everywhere, a supposedly global Popular feed full of local posts, forced recommendations, and a bunch of features nobody asked for.
+
+Reddit's website still gives you more control over what you see. Sidefeed makes it usable as a daily driver on Android.
+
 ## Download Sidefeed 1.2.1
 
 Requires **Android 8.0 or later**. Choose **ARM64** for most current phones or **Universal** if you are unsure.
