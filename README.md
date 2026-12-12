@@ -2,16 +2,16 @@
 
 Sidefeed brings Reddit’s website to Android with its own browser engine, native tabs, and optional built-in uBlock Origin.
 
-## Download Sidefeed 1.1.0
+## Download Sidefeed 1.2.1
 
 Requires **Android 8.0 or later**. Choose **ARM64** for most current phones or **Universal** if you are unsure.
 
 | Download | Device |
 | --- | --- |
-| [ARM64 · arm64-v8a](https://github.com/Cronesofdeath/Sidefeed/releases/download/v1.1.0/Sidefeed-1.1.0-arm64-v8a.apk) | Most current Android phones and tablets |
-| [ARM32 · armeabi-v7a](https://github.com/Cronesofdeath/Sidefeed/releases/download/v1.1.0/Sidefeed-1.1.0-armeabi-v7a.apk) | Devices running 32-bit ARM Android |
-| [Intel / AMD · x86_64](https://github.com/Cronesofdeath/Sidefeed/releases/download/v1.1.0/Sidefeed-1.1.0-x86_64.apk) | 64-bit x86 Android devices and emulators |
-| [Universal](https://github.com/Cronesofdeath/Sidefeed/releases/download/v1.1.0/Sidefeed-1.1.0-universal.apk) | Includes all three architectures |
+| [ARM64 · arm64-v8a](https://github.com/Cronesofdeath/Sidefeed/releases/download/v1.2.1/Sidefeed-1.2.1-arm64-v8a.apk) | Most current Android phones and tablets |
+| [ARM32 · armeabi-v7a](https://github.com/Cronesofdeath/Sidefeed/releases/download/v1.2.1/Sidefeed-1.2.1-armeabi-v7a.apk) | Devices running 32-bit ARM Android |
+| [Intel / AMD · x86_64](https://github.com/Cronesofdeath/Sidefeed/releases/download/v1.2.1/Sidefeed-1.2.1-x86_64.apk) | 64-bit x86 Android devices and emulators |
+| [Universal](https://github.com/Cronesofdeath/Sidefeed/releases/download/v1.2.1/Sidefeed-1.2.1-universal.apk) | Includes all three architectures |
 
 ### Install on your phone
 
@@ -23,9 +23,12 @@ Requires **Android 8.0 or later**. Choose **ARM64** for most current phones or *
 
 ### Using Sidefeed
 
+- **Refresh the feed.** Pull down at the top until the indicator fills, then release. A short pull cancels.
+- **Return to the top.** When you are several screens down, scroll up a little to reveal the arrow. Tap it to return without reloading the feed.
+
 - **Full Reddit threads.** Tapping a video post’s title or comment count opens the regular thread with the post and replies together.
 - **Fullscreen photos.** Tap a photo to open it, pinch to zoom, and drag to pan. The viewer tries a higher-resolution source when available.
-- **Background video.** Playback pauses when you leave by default. Start a Reddit video and select **Page actions → Keep video playing in background** to get play/pause, mute, and stop in the notification shade for that video.
+- **Background video.** Playback pauses when you leave by default. Start a Reddit video and select **Page actions → Play in background** to get play/pause, mute, and stop in the notification shade for that video.
 - **Content blocking and appearance.** Manage uBlock Origin, appearance, and external-link behavior in Settings.
 
 Sidefeed is an independent project and is unaffiliated with Reddit or uBlock Origin.
@@ -49,7 +52,7 @@ Release outputs are written to `app/build/outputs/apk/gecko/release/`. Without a
 | x86-64 | `x86_64` |
 | Universal | Omit the property to include all three |
 
-The application ID is `org.sidefeed.android.gecko`, version code 30, minimum Android API 26.
+The application ID is `org.sidefeed.android.gecko`, version code 33, minimum Android API 26.
 
 ### Signing
 

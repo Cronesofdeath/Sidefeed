@@ -43,6 +43,7 @@ internal interface BrowserPage {
     fun load(url: String)
     fun back()
     fun forward()
+    fun scrollToTop(smooth: Boolean) = Unit
     fun reload()
     fun canFindOriginal(link: String): Boolean = false
     fun findOriginal(link: String, report: (String) -> Unit) = Unit

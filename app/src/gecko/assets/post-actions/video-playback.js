@@ -60,6 +60,14 @@
         if (event.target === pinned) send("state", state());
     }
 
+    let scanTimer;
+    function scheduleEnforcement() {
+        if (background && !scanTimer) scanTimer = setTimeout(() => {
+            scanTimer = undefined;
+            if (background) enforce();
+        }, 120);
+    }
+
     function enforce() {
         checkPinned();
         const {roots, videos} = scan();
@@ -72,7 +80,7 @@
         for (const root of roots) {
             if (observed.has(root)) continue;
             root.addEventListener("play", mediaEvent, true);
-            const observer = new MutationObserver(enforce);
+            const observer = new MutationObserver(scheduleEnforcement);
             observer.observe(root, {childList: true, subtree: true});
             observed.set(root, observer);
         }
@@ -107,6 +115,8 @@
             }
             case "foreground":
                 background = false;
+                clearTimeout(scanTimer);
+                scanTimer = undefined;
                 for (const [root, observer] of observed) {
                     observer.disconnect();
                     root.removeEventListener("play", mediaEvent, true);
@@ -126,6 +136,7 @@
             case "mute": if (pinned) pinned.muted = !pinned.muted; break;
         }
     });
+    installFeedGestures(send);
     port.onDisconnect.addListener(() => {
         connected = false;
         release(background);

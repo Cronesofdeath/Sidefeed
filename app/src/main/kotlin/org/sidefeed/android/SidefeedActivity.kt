@@ -47,6 +47,8 @@ import com.google.android.material.snackbar.Snackbar
 internal class SidefeedActivity : Activity(), PageEvents {
     private val prefs by lazy { getSharedPreferences("sidefeed", MODE_PRIVATE) }
     private val library by lazy { Library(prefs) }
+    // A thread temporarily occupies its feed's slot. Keep at most one suspended feed.
+    private var feedReturn: Pair<BrowserPage, BrowserPage>? = null
     private val tabs = mutableListOf<BrowserPage>()
     private val openedFrom = mutableMapOf<BrowserPage, BrowserPage>()
     private val thumbnails = mutableMapOf<BrowserPage, Bitmap>()
@@ -66,6 +68,11 @@ internal class SidefeedActivity : Activity(), PageEvents {
     private lateinit var statusCard: LinearLayout
     private lateinit var statusText: TextView
     private lateinit var progressRing: ProgressBar
+    private lateinit var pullIndicator: RefreshIndicator
+    private lateinit var topButton: ImageButton
+    private var topVisible = false
+    private var returningToTop = false
+    private val endReturn = Runnable { returningToTop = false }
     private lateinit var progress: ProgressBar
     private lateinit var error: MaterialButton
     private lateinit var recoverHome: MaterialButton
@@ -199,6 +206,16 @@ internal class SidefeedActivity : Activity(), PageEvents {
         surface.addView(progress, FrameLayout.LayoutParams(MATCH, dp(2), Gravity.BOTTOM).apply {
             bottomMargin = dockHeight - dp(2)
         })
+        pullIndicator = RefreshIndicator(this)
+        surface.addView(pullIndicator, FrameLayout.LayoutParams(dp(42), dp(42), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        topButton = ImageButton(this).apply {
+            contentDescription = "Back to top"
+            setImageResource(R.drawable.sf_top)
+            elevation = dp(5).toFloat()
+            visibility = View.GONE
+            setOnClickListener { selected?.let(::goToTop) }
+        }
+        surface.addView(topButton, FrameLayout.LayoutParams(dp(48), dp(48)))
         placeControls()
         root.setOnApplyWindowInsetsListener { _, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
@@ -233,6 +250,13 @@ internal class SidefeedActivity : Activity(), PageEvents {
             rounded(paper, 0),
         )).apply { setLayerInset(1, 0, dp(1), 0, 0) }
         val mirrored = prefs.getBoolean("left_thumb", false)
+        pullIndicator.colors(palette.surfaceElevated, accent)
+        topButton.imageTintList = ColorStateList.valueOf(palette.onAccent)
+        topButton.background = RippleDrawable(ColorStateList.valueOf(palette.outline), rounded(accent, 24), null)
+        topButton.layoutParams = (topButton.layoutParams as FrameLayout.LayoutParams).apply {
+            gravity = Gravity.BOTTOM or (if (mirrored) Gravity.LEFT else Gravity.RIGHT)
+            setMargins(dp(16), 0, dp(16), dockHeight + dp(14))
+        }
         for ((title, icon, click) in if (mirrored) nav.reversed() else nav) {
             val action = ChromeAction(title, icon, android.graphics.Color.TRANSPARENT, click)
             when (title) {
@@ -253,11 +277,41 @@ internal class SidefeedActivity : Activity(), PageEvents {
                     }
                 }
             }
-            controls.addView(action, LinearLayout.LayoutParams(0, MATCH, if (title == "Page") 2f else 1f).apply {
+            controls.addView(action, LinearLayout.LayoutParams(0, MATCH, 1f).apply {
                 marginStart = dp(2); marginEnd = dp(2)
             })
         }
         refreshDock()
+    }
+
+    internal fun openThread(feed: BrowserPage, target: String): Boolean {
+        if (selected !== feed || feedReturn != null || isFinishing || isDestroyed) return false
+        if (feed !in tabs) return false
+        val thread = engine.create(this)
+        thread.configure(options())
+        thread.useDesktop(feed.desktop)
+        feedReturn = thread to feed
+        replacePage(feed, thread)
+        thread.load(target)
+        return true
+    }
+
+    private fun replacePage(from: BrowserPage, to: BrowserPage) {
+        tabs[tabs.indexOf(from)] = to
+        openedFrom.remove(from)?.let { openedFrom[to] = it }
+        openedFrom.entries.forEach { if (it.value === from) it.setValue(to) }
+        thumbnails.remove(from)
+        select(to)
+    }
+
+    private fun returnToFeed(page: BrowserPage): Boolean {
+        val (thread, feed) = feedReturn ?: return false
+        if (thread !== page) return false
+        android.util.Log.i("SidefeedNavigation", "Restoring retained feed")
+        feedReturn = null
+        replacePage(thread, feed)
+        thread.close()
+        return true
     }
 
     private fun dockBackAction() {
@@ -265,6 +319,7 @@ internal class SidefeedActivity : Activity(), PageEvents {
         val origin = openedFrom[page]
         when {
             page.canBack -> page.back()
+            returnToFeed(page) -> Unit
             origin != null -> select(origin)
         }
     }
@@ -273,13 +328,13 @@ internal class SidefeedActivity : Activity(), PageEvents {
         dockTabs.text = if (tabs.size == 1) "1 tab" else tabs.size.toString() + " tabs"
         dockTabs.contentDescription = dockTabs.text
         val page = selected
-        val returnsToTab = page != null && !page.canBack && openedFrom[page] != null
+        val returnsToTab = page != null && !page.canBack && feedReturn?.first !== page && openedFrom[page] != null
         dockBack.text = if (returnsToTab) "Return" else "Back"
         dockBack.contentDescription = if (returnsToTab) "Return to previous tab" else "Back"
         dockBack.setIcon(if (returnsToTab) R.drawable.sf_return_feed else R.drawable.sf_back)
-        dockBack.isEnabled = returnsToTab || page?.canBack == true
+        dockBack.isEnabled = returnsToTab || page?.canBack == true || (page != null && feedReturn?.first === page)
         val context = page?.url?.let(::siteLabel).orEmpty().ifBlank { "Reddit" }
-        dockContext.text = if (page?.desktop == true) context + " · Desktop" else context
+        dockContext.text = if (page?.desktop == true) "Desktop" else "Page"
         dockContext.contentDescription = "Page actions, " + dockContext.text
     }
 
@@ -287,6 +342,7 @@ internal class SidefeedActivity : Activity(), PageEvents {
 
     private fun updateDock(animate: Boolean) {
         val hide = fullscreen != null || imeVisible || chromeHidden
+        if (hide) showTop(false)
         progress.visibility = if (!hide && selected?.let { !it.failed && it.progress in 0..99 } == true) View.VISIBLE else View.GONE
         val lp = frame.layoutParams as FrameLayout.LayoutParams
         val inset = if (hide) 0 else dockHeight
@@ -376,7 +432,7 @@ internal class SidefeedActivity : Activity(), PageEvents {
 
     private fun options() = BrowserOptions(
         prefs.getBoolean("ads", true) && prefs.getBoolean("blocker_installed", true),
-        prefs.getBoolean("prompts", true) || (packageName.endsWith(".gecko") && prefs.getBoolean("reveal_nsfw", false)),
+        prefs.getBoolean("prompts", true),
         prefs.getBoolean("extras", false),
         prefs.getBoolean("autoplay", false),
         prefs.getInt("text_size", 100).coerceIn(85, 160),
@@ -405,6 +461,7 @@ internal class SidefeedActivity : Activity(), PageEvents {
 
     private fun select(page: BrowserPage) {
         if (page === selected) return
+        clearGestures()
         val animate = selected != null && motion()
         exitFullscreen()
         selected?.stopBackgroundVideo()
@@ -447,11 +504,62 @@ internal class SidefeedActivity : Activity(), PageEvents {
         updateDock(false)
     }
 
+    private fun clearGestures() {
+        showTop(false)
+        pullIndicator.dismiss()
+        topButton.removeCallbacks(endReturn)
+        returningToTop = false
+    }
+
+    private fun showTop(show: Boolean) {
+        if (show == topVisible) return
+        topVisible = show
+        topButton.animate().cancel()
+        topButton.isEnabled = show
+        if (show) {
+            topButton.alpha = 0f
+            topButton.translationY = dp(10).toFloat()
+            topButton.visibility = View.VISIBLE
+        }
+        topButton.animate().alpha(if (show) 1f else 0f)
+            .translationY(if (show) 0f else dp(10).toFloat())
+            .setDuration(if (motion()) 160L else 0L)
+            .withEndAction { if (!topVisible) topButton.visibility = View.GONE }.start()
+    }
+
+    internal fun goToTop(page: BrowserPage) {
+        if (selected !== page || !foreground || fullscreen != null || imeVisible) return
+        tick(topButton)
+        returningToTop = true
+        topButton.removeCallbacks(endReturn)
+        topButton.postDelayed(endReturn, 1200)
+        showTop(false)
+        page.scrollToTop(motion())
+    }
+
+    internal fun pull(page: BrowserPage, distance: Int, release: Boolean) {
+        if (selected !== page || !foreground || fullscreen != null || imeVisible ||
+            openSheets != 0 || controlScreens != 0 || pullIndicator.refreshing) return
+        if (!release) {
+            pullIndicator.drag(distance)
+        } else if (page.progress < 100 || page.failed) {
+            pullIndicator.dismiss()
+        } else if (pullIndicator.release(distance)) {
+            page.reload()
+        }
+    }
+
+    internal fun finishPull(page: BrowserPage) {
+        if (selected === page && pullIndicator.refreshing) pullIndicator.dismiss()
+    }
+
     override fun scrolled(page: BrowserPage, y: Int) {
         if (page !== selected || fullscreen != null || imeVisible) return
         val delta = y - previousScroll
         if (kotlin.math.abs(delta) < 18 && y > 14) return
         previousScroll = y
+        if (y <= 14) returningToTop = false
+        showTop(!returningToTop && delta < 0 && y > frame.height && isReddit(page.url))
         val hide = y > 36 && delta > 0
         if (hide == chromeHidden) return
         chromeHidden = hide
@@ -535,6 +643,10 @@ internal class SidefeedActivity : Activity(), PageEvents {
     override fun closePopup(page: BrowserPage) {
         val index = tabs.indexOf(page)
         if (index == -1) return
+        if (feedReturn?.first === page) {
+            feedReturn?.second?.close()
+            feedReturn = null
+        }
         val origin = openedFrom.remove(page)
         for (child in openedFrom.filterValues { it === page }.keys.toList()) {
             if (origin != null && origin !== child) openedFrom[child] = origin else openedFrom.remove(child)
@@ -590,7 +702,7 @@ internal class SidefeedActivity : Activity(), PageEvents {
         gap(body, 10)
         val navigation = mutableListOf<View>()
         if (page.supportsBackgroundVideo) {
-            val label = if (page.keepsVideoPlaying) "Turn off background playback" else "Keep video playing in background"
+            val label = if (page.keepsVideoPlaying) "Stop background playback" else "Play in background"
             navigation += listAction(label, android.R.drawable.ic_media_play) {
                 leave(dialog) { page.toggleBackgroundVideo(::toast) }
             }
@@ -957,16 +1069,16 @@ internal class SidefeedActivity : Activity(), PageEvents {
                     }.show()
                 },
                 toggle("Resume last page", "resume", false),
-                toggle("Allow media autoplay", "autoplay", false),
-                toggle("Open outside links in browser", "external", false),
+                toggle("Autoplay media", "autoplay", false),
+                toggle("Open external links in browser", "external", false),
                 toggle("Confirm before exiting", "confirm_exit", false),
             ))
             section(content, "Privacy & filters")
             content.addView(settingGroup(
                 *if (options().blockerInstalled) arrayOf(toggle("Hide ads", "ads", true)) else emptyArray(),
-                toggle("Hide app-download prompts", "prompts", true),
-                *if (packageName.endsWith(".gecko")) arrayOf(toggle("Automatically show sensitive media", "reveal_nsfw", false)) else emptyArray(),
-                toggle("Hide Games and trending panels", "extras", false),
+                toggle("Hide app prompts", "prompts", true),
+                *if (packageName.endsWith(".gecko")) arrayOf(toggle("Show NSFW media", "reveal_nsfw", false)) else emptyArray(),
+                toggle("Hide games and trends", "extras", false),
             ))
             if (engine.hasBlockerControls) {
                 gap(content, 12)
@@ -990,11 +1102,11 @@ internal class SidefeedActivity : Activity(), PageEvents {
             gap(content, 12)
             val name = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
             content.addView(settingGroup(
-                settingsRow("Reddit account preferences", "Desktop tab") {
+                settingsRow("Reddit settings", "Desktop site") {
                     leave(dialog) { openTab(REDDIT_PREFERENCES, select = true, desktop = true) }
                 }
             ))
-            content.addView(label("Sidefeed · " + engine.name + " · " + name, 13).apply {
+            content.addView(label("Sidefeed " + name, 13).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(20), 0, dp(8))
                 setTextColor(muted)
@@ -1114,8 +1226,9 @@ internal class SidefeedActivity : Activity(), PageEvents {
 
     private fun applyOptions() {
         val current = options()
-        engine.configure(current)
         tabs.forEach { it.configure(current) }
+        feedReturn?.second?.configure(current)
+        engine.configure(current)
     }
 
     private fun copy(raw: String) {
@@ -1166,6 +1279,7 @@ internal class SidefeedActivity : Activity(), PageEvents {
     override fun fullscreen(view: View?, onExit: () -> Unit) {
         if (view == null) { exitFullscreen(); return }
         exitFullscreen()
+        clearGestures()
         fullscreen = view
         onFullscreenExit = onExit
         if (view !== frame) {
@@ -1219,6 +1333,7 @@ internal class SidefeedActivity : Activity(), PageEvents {
         when {
             fullscreen != null -> exitFullscreen()
             page?.canBack == true -> page.back()
+            page != null && returnToFeed(page) -> Unit
             page != null && tabs.size > 1 -> closePopup(page)
             prefs.getBoolean("confirm_exit", false) -> MaterialAlertDialogBuilder(themed()).setTitle("Close Sidefeed?")
                 .setNegativeButton("Cancel", null).setPositiveButton("Close") { _, _ -> finish() }.show()
@@ -1239,6 +1354,7 @@ internal class SidefeedActivity : Activity(), PageEvents {
 
     override fun onPause() {
         super.onPause()
+        clearGestures()
         foreground = false
         if (prefs.getBoolean("resume", false)) {
             webUrl(selected?.url)?.let { prefs.edit().putString("last", it).apply() }
@@ -1260,6 +1376,8 @@ internal class SidefeedActivity : Activity(), PageEvents {
         fileResult = null
         exitFullscreen()
         frame.removeAllViews()
+        feedReturn?.second?.close()
+        feedReturn = null
         tabs.forEach { it.close() }
         tabs.clear()
         openedFrom.clear()

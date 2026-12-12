@@ -30,8 +30,8 @@ android {
             dimension = 'engine'
             proguardFile 'gecko-rules.pro'
             applicationIdSuffix = '.gecko'
-            versionCode = 30
-            versionName = '1.1.0'
+            versionCode = 33
+            versionName = '1.2.1'
             resValue 'string', 'app_name', 'Sidefeed'
             ndk.abiFilters.addAll(providers.gradleProperty('sidefeedGeckoAbi')
                 .getOrElse('arm64-v8a,armeabi-v7a,x86_64').split(',') as List)
@@ -73,4 +73,3 @@ dependencies {
     implementation 'com.google.android.material:material:1.14.0'
     geckoImplementation 'org.mozilla.geckoview:geckoview:161.0.20261118180411'
 }
-

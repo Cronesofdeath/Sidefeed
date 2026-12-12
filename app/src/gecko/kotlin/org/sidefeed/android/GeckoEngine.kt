@@ -14,6 +14,8 @@ import org.mozilla.geckoview.GeckoRuntimeSettings
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.PanZoomController
+import org.mozilla.geckoview.ScreenLength
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 
@@ -165,7 +167,7 @@ private class GeckoEngine(private val activity: SidefeedActivity) : BrowserEngin
     private fun extensionsChanged() {
         if (installingBlocker) return
         val options = settings ?: return
-        val required = listOf(blocker to options.hideAds, prompts to options.hidePrompts, extras to options.hideExtras)
+        val required = listOf(blocker to options.hideAds, prompts to options.hidePrompts, extras to options.hideExtras, reveal to options.revealNsfw)
         if (required.any { (extension, enabled) -> enabled && extension.status == "unavailable" }) {
             finishWaiting("A filter couldn’t start")
         } else if ((!options.blockerInstalled || blocker.ready) && prompts.ready && (!options.revealNsfw || reveal.ready) && (!options.hideExtras || extras.ready) &&
@@ -448,11 +450,14 @@ private class GeckoPage(
     override var desktop = false
         private set
     private var autoplay = false
+    private var sensitiveMedia = false
+    private var pendingRestore: Pair<String, String?>? = null
     private var active = false
     private var closed = false
     private var requestId = 0
     private var latestState: GeckoSession.SessionState? = null
     private var manuallyStopped = false
+    private var divertedToThread = false
     private var awaitingFilters = false
     private var awaitingPaint = false
     override var hasPaintedContent = false
@@ -489,6 +494,11 @@ private class GeckoPage(
             if (app != "sidefeedPostActions" || sender.session !== session || !sender.isTopLevel ||
                 sender.webExtension.id != "post-actions@sidefeed.local" || message !is String) return null
             val source = webUrl(sender.url)?.let(android.net.Uri::parse) ?: return null
+            if (message == "top" && active && appVisible && isReddit(source.toString()) &&
+                source.host == android.net.Uri.parse(url).host) {
+                activity.goToTop(this@GeckoPage)
+                return GeckoResult.fromValue(true)
+            }
             val target = webUrl(message)?.let(android.net.Uri::parse) ?: return null
             if (!redditPostPath.matches(target.path.orEmpty()) ||
                 !isReddit(source.toString()) || source.host != target.host || source.port != target.port) return null
@@ -550,6 +560,9 @@ private class GeckoPage(
 
     private fun videoEvent(message: org.json.JSONObject) {
         when (message.optString("event")) {
+            "pull" -> if (active && appVisible) {
+                activity.pull(this, message.optInt("distance", 0), message.optBoolean("release"))
+            }
             "chosen" -> {
                 if (message.optInt("request") != optInRequest) return
                 val report = optInReport ?: return
@@ -607,12 +620,17 @@ private class GeckoPage(
     override fun restore(url: String, state: String?) {
         val target = webUrl(url) ?: return
         this.url = target
+        updateAgent(target)
         val requested = ++requestId
         manuallyStopped = false
         failed = false
         failureMessage = null
         progress = 3
         awaitingFilters = true
+        if (!active && !session.isOpen) {
+            pendingRestore = target to state
+            return
+        }
         if (active && !session.isOpen) session.open(runtime)
         afterExtensions(this) { error ->
             if (!closed && requestId == requested) {
@@ -666,6 +684,12 @@ private class GeckoPage(
             session.webExtensionController.setMessageDelegate(extension, postMenuDelegate, "sidefeedPostActions")
         }
     }
+    override fun scrollToTop(smooth: Boolean) {
+        if (!session.isOpen || !active) return
+        session.panZoomController.scrollTo(ScreenLength.zero(), ScreenLength.top(),
+            if (smooth) PanZoomController.SCROLL_BEHAVIOR_SMOOTH else PanZoomController.SCROLL_BEHAVIOR_AUTO)
+    }
+
     override fun forward() = session.goForward()
     override fun reload() {
         manuallyStopped = false
@@ -687,9 +711,18 @@ private class GeckoPage(
         }
         geckoView.capturePixels().accept({ result(it) }, { result(null) })
     }
-    override fun savedState(): String? = latestState?.toString()
+    override fun savedState(): String? = pendingRestore?.second ?: latestState?.toString()
     override fun active(visible: Boolean) {
         active = visible
+        if (visible && divertedToThread) {
+            failed = false
+            progress = 100
+        }
+        if (visible) pendingRestore?.let { (url, state) ->
+            pendingRestore = null
+            restore(url, state)
+            return
+        }
         if (!visible) lookupSerial++
         if (session.isOpen) {
             session.setActive(visible)
@@ -698,17 +731,30 @@ private class GeckoPage(
     }
     override fun configure(options: BrowserOptions) {
         autoplay = options.autoplay
+        sensitiveMedia = options.revealNsfw
+        updateAgent(url)
     }
+
+    // Reddit's mobile response sometimes supplies a blurred poster instead of a player.
+    // Request its responsive web page without changing Gecko's phone-sized viewport.
+    private fun updateAgent(target: String) {
+        val host = android.net.Uri.parse(target).host
+        val webMedia = sensitiveMedia && (host == "www.reddit.com" || host == "reddit.com")
+        val mode = if (desktop || webMedia) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
+            else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+        if (session.settings.userAgentMode != mode) session.settings.userAgentMode = mode
+    }
+
     override fun useDesktop(enabled: Boolean) {
         desktop = enabled
-        session.settings.userAgentMode = if (enabled) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
-            else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+        updateAgent(url)
         session.settings.viewportMode = if (enabled) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
             else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
     }
     override fun close() {
         if (closed) return
         closed = true
+        pendingRestore = null
         stopBackgroundVideo()
         videoPort?.disconnect()
         videoPort = null
@@ -724,7 +770,7 @@ private class GeckoPage(
             permissions: List<GeckoSession.PermissionDelegate.ContentPermission>,
             hasUserGesture: Boolean,
         ) {
-            webUrl(location)?.let { url = it }
+            webUrl(location)?.let { url = it; updateAgent(it) }
             events.changed(this@GeckoPage)
         }
         override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
@@ -739,8 +785,19 @@ private class GeckoPage(
             session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest,
         ): GeckoResult<AllowOrDeny>? {
             val target = webUrl(request.uri)
-            return if (target == null || events.route(target, request.hasUserGesture && !request.isRedirect))
-                GeckoResult.fromValue(AllowOrDeny.DENY) else awaitFilteredNavigation()
+            if (target != null && request.hasUserGesture && !request.isRedirect && active &&
+                isReddit(url) && isReddit(target) && !desktop &&
+                !redditPostPath.matches(android.net.Uri.parse(url).path.orEmpty()) &&
+                redditPostPath.matches(android.net.Uri.parse(target).path.orEmpty()) &&
+                activity.openThread(this@GeckoPage, target)) {
+                // Gecko reports a denied top-level request as an unsuccessful page stop.
+                divertedToThread = true
+                return GeckoResult.fromValue(AllowOrDeny.DENY)
+            }
+            if (target == null || events.route(target, request.hasUserGesture && !request.isRedirect))
+                return GeckoResult.fromValue(AllowOrDeny.DENY)
+            updateAgent(target)
+            return awaitFilteredNavigation()
         }
         override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
             if (webUrl(uri) == null) return null
@@ -754,6 +811,7 @@ private class GeckoPage(
             if (awaitingFilters || webUrl(url) == null) return
             stopBackgroundVideo()
             awaitingPaint = true
+            if (active) divertedToThread = false
             failed = false
             progress = 5
             events.changed(this@GeckoPage)
@@ -765,7 +823,12 @@ private class GeckoPage(
         }
         override fun onPageStop(session: GeckoSession, success: Boolean) {
             if (awaitingFilters) return
-            failed = !success && !manuallyStopped
+            if (divertedToThread) {
+                Log.i("SidefeedNavigation", "Retained feed after thread navigation")
+            }
+            activity.finishPull(this@GeckoPage)
+            failed = !success && !manuallyStopped && !divertedToThread
+            divertedToThread = false
             progress = 100
             events.changed(this@GeckoPage)
         }

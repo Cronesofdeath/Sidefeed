@@ -1,18 +1,18 @@
 (() => {
   const dialogs = "dialog, [role=dialog], [aria-modal=true], faceplate-dialog, faceplate-modal, rpl-modal-card";
-  const promoHosts = "xpromo-nsfw-blocking-modal, xpromo-blocking-modal, shreddit-nsfw-blocking-modal, shreddit-blocking-modal, xpromo-bottom-sheet, shreddit-app-upsell, xpromo-top-button";
+  const promoHosts = "xpromo-nsfw-blocking-modal, xpromo-blocking-modal, shreddit-nsfw-blocking-modal, shreddit-blocking-modal, xpromo-bottom-sheet, shreddit-app-upsell, xpromo-top-button, xpromo-sticky-bottom, shreddit-xpromo-bottom-bar, shreddit-app-banner, xpromo-bottom-bar";
   const loaders = "shreddit-interstitials, shreddit-async-loader:is([bundlename*=xpromo i],[bundlename*=interstitial i],[bundlename*=nsfw i])";
   const promoAction = "a[href],button,[role=button]";
   const candidates = [dialogs, promoHosts, loaders].join(",");
   const shadowHosts = candidates + ",shreddit-app,reddit-header-large,reddit-header-small";
   const protectedControls = "form,input,select,iframe,a[href*='/login' i],a[href*='/register' i],a[href*='verif' i],a[href*='age-check' i]";
   const protectedText = /\b(?:log\s?in|sign\s?in|register|password|passkey|date of birth|birth\s?day|birth year|two.factor|verification code|age check|age assurance)\b|(?:verify|confirm|prove|check|enter) (?:that you are |your |my )?(?:age|birth|over|18)|are you (?:over|at least|18)|(?:yes[, ]+)?i(?: am|'m|’m) (?:over |at least )?18|age verification/i;
-  const appCopy = /\b(?:get|install|download|use|open|launch|switch to) (?:the )?(?:reddit |mobile )?app\b|\b(?:continue|view|open|read|available) (?:only )?(?:in|on|with) (?:the )?(?:reddit |mobile )?app\b/i;
+  const appCopy = /view in (?:the )?reddit app|get the best of reddit in (?:the )?app|\b(?:get|install|download|use|open|launch|switch to) (?:the )?(?:reddit |mobile )?app\b|\b(?:continue|view|open|read|available) (?:only )?(?:in|on|with) (?:the )?(?:reddit |mobile )?app\b/i;
   const mark = "data-sidefeed-app-prompt";
   const verificationCopy = /\bverify (?:that )?you(?:'re|’re| are) (?:over|at least) 18\b/i;
   const watched = new WeakSet();
   const pending = new Set();
-  let timer;
+  let timer, dirty = false;
   const webChoiceUsed = new WeakSet();
   const layerMark = "data-sidefeed-promo-layer";
   const pageDialogs = "rpl-modal-card,dialog[open],[aria-modal=true],[role=dialog],:popover-open:not([data-sidefeed-pinned])";
@@ -140,6 +140,7 @@
     discover(root);
   }
   const observer = new MutationObserver(records => {
+    if (document.hidden) { dirty = true; return; }
     if (promotion && (!promotion.card.isConnected || (otherDialog && !otherDialog.isConnected) ||
         records.some(record => record.target === promotion.layer))) restorePage();
     for (const record of records) {
@@ -151,15 +152,24 @@
       if (marked && marked !== owner) queue(marked);
       const shadowHost = record.target.getRootNode().host;
       if (shadowHost?.matches(candidates)) queue(shadowHost);
-      for (const node of record.addedNodes) if (node.nodeType === 1) discover(node);
+      for (const node of record.addedNodes) if (node.nodeType === 1 && node.isConnected) discover(node);
     }
   });
-  const refresh = () => { if (!document.hidden) discover(document); };
+  let frame;
+  const refresh = () => {
+    if (document.hidden || frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = undefined;
+      dirty = false;
+      discover(document);
+      if (promotion) restorePage();
+    });
+  };
   watch(document);
   for (const tag of ["faceplate-modal", "shreddit-interstitials", "shreddit-blocking-modal", "shreddit-app"]) {
-    customElements.whenDefined(tag).then(() => requestAnimationFrame(refresh));
+    customElements.whenDefined(tag).then(refresh);
   }
-  document.addEventListener("visibilitychange", refresh);
+  document.addEventListener("visibilitychange", () => { if (dirty || pending.size) refresh(); });
   document.addEventListener("toggle", () => { if (promotion) restorePage(); }, true);
   window.addEventListener("pageshow", refresh);
 })();
